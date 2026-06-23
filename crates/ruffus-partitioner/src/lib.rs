@@ -80,7 +80,7 @@ impl Partitioner for LibpartedBackend {
         &self,
         device: &str,
         partition: u32,
-        type_code: &PartitionTypeCode,
+        _type_code: &PartitionTypeCode,
     ) -> RuffusResult<()> {
         tracing::info!(
             device = %device,
@@ -171,8 +171,8 @@ impl Partitioner for SfdiskBackend {
 
     async fn set_partition_type(
         &self,
-        device: &str,
-        partition: u32,
+        _device: &str,
+        _partition: u32,
         type_code: &PartitionTypeCode,
     ) -> RuffusResult<()> {
         let type_str = match type_code {
@@ -186,11 +186,10 @@ impl Partitioner for SfdiskBackend {
 
     async fn set_boot_flag(
         &self,
-        device: &str,
-        partition: u32,
+        _device: &str,
+        _partition: u32,
     ) -> RuffusResult<()> {
         // TODO: sfdisk --activate {device} {partition}
-        let _ = (device, partition);
         Ok(())
     }
 
@@ -202,6 +201,7 @@ impl Partitioner for SfdiskBackend {
 }
 
 /// Helper: invoke the BLKRRPART ioctl to reread the partition table.
+#[allow(dead_code)]
 async fn blkrrpart(device: &str) -> RuffusResult<()> {
     use std::os::unix::fs::OpenOptionsExt;
     let fd = std::fs::OpenOptions::new()

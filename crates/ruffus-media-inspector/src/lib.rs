@@ -87,7 +87,7 @@ impl MediaInspector for IsoInspector {
         &self,
         image: &ImageInfo,
         target: TargetSystem,
-        scheme: PartitionScheme,
+        _scheme: PartitionScheme,
     ) -> RuffusResult<Vec<FilesystemType>> {
         // Mirrors Rufus's SetAllowedFileSystems() logic
         let mut allowed = vec![FilesystemType::Fat32, FilesystemType::Ntfs, FilesystemType::Exfat];
@@ -104,7 +104,7 @@ impl MediaInspector for IsoInspector {
         }
 
         // ext4 only makes sense for non-bootable Linux data targets
-        if scheme == PartitionScheme::Gpt && !image.is_windows_installer {
+        if _scheme == PartitionScheme::Gpt && !image.is_windows_installer {
             allowed.push(FilesystemType::Ext4);
         }
 
@@ -115,7 +115,7 @@ impl MediaInspector for IsoInspector {
         &self,
         image: &ImageInfo,
         target: TargetSystem,
-        scheme: PartitionScheme,
+        _scheme: PartitionScheme,
     ) -> RuffusResult<FilesystemType> {
         // Mirrors Rufus's SetFSFromISO() logic
         if image.is_windows_installer {
@@ -149,6 +149,7 @@ impl MediaInspector for IsoInspector {
 /// A hybrid ISO has both an ISO9660 filesystem and a valid MBR partition
 /// table at offset 0. This means it can be written in either DD mode
 /// (raw) or ISO extraction mode.
+#[allow(dead_code)]
 fn is_hybrid_iso(data: &[u8]) -> bool {
     if data.len() < 512 {
         return false;
@@ -158,6 +159,7 @@ fn is_hybrid_iso(data: &[u8]) -> bool {
 }
 
 /// Check for ISO9660 magic at sector 16 (offset 32768).
+#[allow(dead_code)]
 fn is_iso9660(data: &[u8]) -> bool {
     if data.len() < 32769 + 5 {
         return false;
@@ -166,6 +168,7 @@ fn is_iso9660(data: &[u8]) -> bool {
 }
 
 /// Check for Windows installer markers in the file tree.
+#[allow(dead_code)]
 fn detect_windows_markers(file_list: &[String]) -> (bool, Option<u64>) {
     let is_windows = file_list.iter().any(|f| {
         let lower = f.to_lowercase();

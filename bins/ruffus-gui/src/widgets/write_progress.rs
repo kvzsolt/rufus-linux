@@ -8,8 +8,11 @@ use gtk4::prelude::*;
 /// Write progress display.
 pub struct WriteProgress {
     box_widget: gtk4::Box,
+    #[allow(dead_code)]
     progress_bar: gtk4::ProgressBar,
+    #[allow(dead_code)]
     status_label: gtk4::Label,
+    #[allow(dead_code)]
     speed_label: gtk4::Label,
 }
 
@@ -47,6 +50,7 @@ impl WriteProgress {
     }
 
     /// Update the progress display.
+    #[allow(dead_code)]
     pub fn update(&self, progress: f64, status: &str, speed: &str) {
         self.progress_bar.set_fraction(progress);
         self.status_label.set_text(status);
@@ -54,9 +58,16 @@ impl WriteProgress {
     }
 
     /// Reset the progress display.
+    #[allow(dead_code)]
     pub fn reset(&self) {
         self.progress_bar.set_fraction(0.0);
         self.status_label.set_text("Ready");
         self.speed_label.set_text("");
+    }
+}
+
+impl Default for WriteProgress {
+    fn default() -> Self {
+        Self::new()
     }
 }

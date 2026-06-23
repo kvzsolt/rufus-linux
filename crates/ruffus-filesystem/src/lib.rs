@@ -16,7 +16,7 @@
 
 use ruffus_core::traits::FilesystemOps;
 use ruffus_core::types::*;
-use ruffus_core::error::{RuffusError, RuffusResult};
+use ruffus_core::error::RuffusResult;
 
 /// Filesystem operations via external mkfs tools.
 pub struct MkfsFilesystemOps;

@@ -33,6 +33,7 @@ pub struct LinuxBootloaderOps {
     /// Path to grub-install binary.
     grub_install: String,
     /// Path to grub-mkimage binary.
+    #[allow(dead_code)]
     grub_mkimage: String,
     /// Path to UEFI:NTFS payload files.
     uefi_ntfs_path: Option<String>,

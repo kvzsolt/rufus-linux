@@ -61,7 +61,7 @@ fn main() {
     // Connect activate signal
     app.connect_activate(move |app| {
         // Initialize libadwaita
-        libadwaita::init();
+        let _ = libadwaita::init();
 
         // Create the main window
         if let Err(e) = window::MainWindow::new(app, args.advanced) {

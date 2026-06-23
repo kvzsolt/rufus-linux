@@ -20,13 +20,13 @@
 //! to fixed (non-removable) devices.
 
 use ruffus_core::traits::RawWriter;
-use ruffus_core::types::*;
-use ruffus_core::error::{RuffusError, RuffusResult};
+use ruffus_core::error::RuffusResult;
 use ruffus_core::traits::{WriteOptions, WriteResult, VerifyResult};
 
 /// Raw writer implementation using direct I/O syscalls.
 pub struct LinuxRawWriter {
     /// Buffer size for read/write operations (default: 4 MiB).
+    #[allow(dead_code)]
     buffer_size: usize,
 }
 
@@ -56,7 +56,7 @@ impl RawWriter for LinuxRawWriter {
         &self,
         source_path: &str,
         target_device: &str,
-        options: WriteOptions,
+        _options: WriteOptions,
     ) -> RuffusResult<WriteResult> {
         tracing::warn!(
             source = %source_path,
@@ -65,7 +65,7 @@ impl RawWriter for LinuxRawWriter {
         );
 
         let start = std::time::Instant::now();
-        let mut bytes_written: u64 = 0;
+        let bytes_written: u64 = 0;
 
         // TODO: Full implementation:
         // 1. Open source file for reading
@@ -137,6 +137,7 @@ impl RawWriter for LinuxRawWriter {
 ///
 /// Uses `O_RDWR | O_EXCL` to prevent concurrent access and ensure
 /// no other process has the device mounted or open.
+#[allow(dead_code)]
 fn open_device_exclusive(device: &str) -> std::io::Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
     std::fs::OpenOptions::new()
@@ -147,6 +148,7 @@ fn open_device_exclusive(device: &str) -> std::io::Result<std::fs::File> {
 }
 
 /// Get the logical sector size of a block device.
+#[allow(dead_code)]
 fn get_sector_size(fd: &std::fs::File) -> std::io::Result<u64> {
     use std::os::unix::io::AsRawFd;
     let mut size: u64 = 512;

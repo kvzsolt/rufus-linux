@@ -20,8 +20,7 @@
 
 use ruffus_core::traits::SafetyGuardrails;
 use ruffus_core::types::*;
-use ruffus_core::error::{RuffusError, RuffusResult};
-use uuid::Uuid;
+use ruffus_core::error::RuffusResult;
 
 /// Safety guardrails implementation.
 pub struct SafetyChecker {

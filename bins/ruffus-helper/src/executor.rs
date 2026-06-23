@@ -11,10 +11,15 @@ use ruffus_core::protocol::{JobPhase, JobStatus};
 /// The job executor, holding references to all subsystems.
 pub struct JobExecutor {
     device_probe: Box<dyn DeviceProbe>,
+    #[allow(dead_code)]
     partitioner: Box<dyn Partitioner>,
+    #[allow(dead_code)]
     filesystem_ops: Box<dyn FilesystemOps>,
+    #[allow(dead_code)]
     raw_writer: Box<dyn RawWriter>,
+    #[allow(dead_code)]
     bootloader_ops: Box<dyn BootloaderOps>,
+    #[allow(dead_code)]
     windows_media: Box<dyn WindowsMediaHandler>,
     safety: Box<dyn SafetyGuardrails>,
     // Current job state
@@ -133,6 +138,7 @@ impl JobExecutor {
     }
 
     /// Execute a single step of the job plan.
+    #[allow(dead_code)]
     async fn execute_step(&self, step: &JobStep, plan: &JobPlan) -> RuffusResult<()> {
         tracing::info!(step = %step.description, "Executing step");
 

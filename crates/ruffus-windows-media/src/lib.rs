@@ -80,7 +80,7 @@ impl WindowsMediaHandler for WimlibWindowsHandler {
     async fn prepare_windows_to_go(
         &self,
         target_device: &str,
-        image: &ImageInfo,
+        _image: &ImageInfo,
         esp_partition: u32,
     ) -> RuffusResult<()> {
         tracing::warn!(
