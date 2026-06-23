@@ -453,6 +453,9 @@ impl MainWindow {
 }
 
 /// Relaunch the current binary as root via pkexec.
+///
+/// Preserves display server environment variables so the GUI can
+/// connect to the same Wayland/X11 session.
 fn relaunch_as_root() {
     let current_exe = match std::env::current_exe() {
         Ok(path) => path,
@@ -468,17 +471,56 @@ fn relaunch_as_root() {
     let mut args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--privileged").collect();
     args.push("--privileged".to_string());
 
+    // pkexec runs in a minimal environment — we need to preserve display
+    // server variables so GTK can connect to the user's session.
+    let display_env_keys = [
+        "DISPLAY",
+        "WAYLAND_DISPLAY",
+        "XAUTHORITY",
+        "XDG_RUNTIME_DIR",
+        "XDG_SESSION_TYPE",
+        "XDG_SESSION_DESKTOP",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "LANG",
+        "LC_ALL",
+    ];
+
+    let mut env_vars: Vec<(String, String)> = Vec::new();
+    for key in &display_env_keys {
+        if let Ok(val) = std::env::var(key) {
+            env_vars.push((key.to_string(), val));
+        }
+    }
+
     tracing::info!("Relaunching as root via pkexec: {} {}", exe_str, args.join(" "));
 
-    match std::process::Command::new("pkexec")
-        .arg(&exe_str)
-        .args(&args)
-        .spawn()
-    {
+    // Build the pkexec command with environment preservation.
+    // pkexec itself doesn't support --env passthrough directly, so we use
+    // `env` as a wrapper: pkexec env KEY=VAL ... ruffus --privileged
+    let mut cmd = std::process::Command::new("pkexec");
+    cmd.arg("env");
+    for (k, v) in &env_vars {
+        cmd.arg(format!("{}={}", k, v));
+    }
+    cmd.arg(&exe_str);
+    cmd.args(&args);
+
+    match cmd.spawn() {
         Ok(child) => {
             tracing::info!("pkexec spawned child PID {}", child.id());
-            // Exit the current unprivileged instance
-            std::process::exit(0);
+            // Don't exit immediately — wait for the pkexec child to finish.
+            // The pkexec dialog will show, user authenticates, and the
+            // privileged ruffus instance runs. When it exits, we exit.
+            // We do this in a background thread so the GTK main loop can
+            // continue running until the privileged instance appears.
+            std::thread::spawn(move || {
+                let _ = child.wait_with_output();
+            });
+            // Exit the current unprivileged instance after a short delay
+            // to give pkexec time to show its dialog
+            glib::timeout_add_local_once(std::time::Duration::from_millis(500), move || {
+                std::process::exit(0);
+            });
         }
         Err(e) => {
             tracing::error!("Failed to relaunch via pkexec: {}", e);
