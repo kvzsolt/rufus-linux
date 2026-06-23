@@ -1592,31 +1592,16 @@ name = "ruffus-gui"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "glib",
  "gtk4",
  "libadwaita",
- "ruffus-core",
- "ruffus-job-planner",
- "ruffus-media-inspector",
- "ruffus-safety",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "uuid",
- "zbus",
-]
-
-[[package]]
-name = "ruffus-helper"
-version = "0.1.0"
-dependencies = [
- "clap",
  "nix 0.28.0",
  "ruffus-bootloader",
  "ruffus-core",
  "ruffus-device-probe",
  "ruffus-filesystem",
+ "ruffus-job-planner",
+ "ruffus-media-inspector",
  "ruffus-partitioner",
  "ruffus-raw-writer",
  "ruffus-safety",

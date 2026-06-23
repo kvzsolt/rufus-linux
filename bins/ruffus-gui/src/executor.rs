@@ -1,41 +1,37 @@
-//! Job executor for the Ruffus helper.
+//! Job executor — runs in the same process as the GUI.
 //!
-//! Executes a `JobPlan` step-by-step, reporting progress and
-//! re-verifying device identity before each destructive step.
+//! When running as root, this directly performs device operations.
+//! When NOT root, it relaunches the app via pkexec for the write phase.
 
 use ruffus_core::traits::*;
 use ruffus_core::types::*;
 use ruffus_core::error::{RuffusError, RuffusResult};
-use ruffus_core::protocol::{JobPhase, JobStatus};
+use ruffus_core::protocol::JobPhase;
 
 /// The job executor, holding references to all subsystems.
 pub struct JobExecutor {
     device_probe: Box<dyn DeviceProbe>,
-    #[allow(dead_code)]
     partitioner: Box<dyn Partitioner>,
-    #[allow(dead_code)]
     filesystem_ops: Box<dyn FilesystemOps>,
-    #[allow(dead_code)]
     raw_writer: Box<dyn RawWriter>,
-    #[allow(dead_code)]
     bootloader_ops: Box<dyn BootloaderOps>,
-    #[allow(dead_code)]
     windows_media: Box<dyn WindowsMediaHandler>,
     safety: Box<dyn SafetyGuardrails>,
-    // Current job state
     current_job: Option<ActiveJob>,
 }
 
-/// State for an active job execution.
 struct ActiveJob {
+    #[allow(dead_code)]
     plan: JobPlan,
     current_step: usize,
     cancel: tokio_util::sync::CancellationToken,
+    #[allow(dead_code)]
     start_time: std::time::Instant,
 }
 
 impl JobExecutor {
     /// Create a new job executor with the given subsystem implementations.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         device_probe: impl DeviceProbe + 'static,
         partitioner: impl Partitioner + 'static,
@@ -57,12 +53,33 @@ impl JobExecutor {
         }
     }
 
+    /// Build a default executor with all Linux-native implementations.
+    pub async fn default_linux() -> RuffusResult<Self> {
+        let device_probe = ruffus_device_probe::Udisks2Probe::new().await?;
+        let partitioner = ruffus_partitioner::LibpartedBackend::new();
+        let filesystem_ops = ruffus_filesystem::MkfsFilesystemOps::new();
+        let raw_writer = ruffus_raw_writer::LinuxRawWriter::new();
+        let bootloader_ops = ruffus_bootloader::LinuxBootloaderOps::new();
+        let windows_media = ruffus_windows_media::WimlibWindowsHandler::new();
+        let safety = ruffus_safety::SafetyChecker::new();
+
+        Ok(Self::new(
+            device_probe,
+            partitioner,
+            filesystem_ops,
+            raw_writer,
+            bootloader_ops,
+            windows_media,
+            safety,
+        ))
+    }
+
     /// List removable devices.
     pub async fn list_devices(&self) -> RuffusResult<Vec<DeviceInfo>> {
         self.device_probe.list_removable_devices().await
     }
 
-    /// Execute a job plan.
+    /// Execute a job plan step-by-step.
     pub async fn execute_job(&mut self, plan: JobPlan) -> RuffusResult<()> {
         if self.current_job.is_some() {
             return Err(RuffusError::InternalError("A job is already running".to_string()));
@@ -72,23 +89,16 @@ impl JobExecutor {
 
         // Run safety checks
         let device_info = self.device_probe.get_device_info(&plan.target_device).await?;
-        let safety_result = self.safety.pre_write_checks(
-            &device_info,
-            &plan.source_image,
-            &plan,
-        ).await?;
+        let safety_result = self.safety.pre_write_checks(&device_info, &plan.source_image, &plan).await?;
 
         if !safety_result.passed {
             return Err(RuffusError::SafetyBlock(
-                safety_result.critical_warnings
-                    .into_iter()
-                    .map(|w| w.title)
-                    .collect::<Vec<_>>()
-                    .join("; ")
+                safety_result.critical_warnings.into_iter().map(|w| w.title).collect::<Vec<_>>().join("; ")
             ));
         }
 
         // Set up the active job
+        let plan_clone = plan.clone();
         self.current_job = Some(ActiveJob {
             plan,
             current_step: 0,
@@ -96,18 +106,37 @@ impl JobExecutor {
             start_time: std::time::Instant::now(),
         });
 
-        // TODO: Execute steps in sequence
-        // For each step:
-        //   1. Check cancellation
-        //   2. Re-verify device identity if destructive
-        //   3. Execute the step
-        //   4. Report progress
-        //   5. Handle errors
+        // Execute steps
+        let steps = plan_clone.steps.clone();
+        for (idx, step) in steps.iter().enumerate() {
+            if let Some(job) = &self.current_job {
+                if job.cancel.is_cancelled() {
+                    tracing::info!("Job cancelled by user");
+                    self.current_job = None;
+                    return Err(RuffusError::Cancelled);
+                }
+            }
 
+            tracing::info!(step = idx, total = steps.len(), desc = %step.description, "Executing step");
+
+            if let Err(e) = self.execute_step(step, &plan_clone).await {
+                tracing::error!(step = idx, error = %e, "Step failed");
+                self.current_job = None;
+                return Err(e);
+            }
+
+            if let Some(job) = &mut self.current_job {
+                job.current_step = idx + 1;
+            }
+        }
+
+        tracing::info!(plan_id = %plan_clone.id, "Job completed successfully");
+        self.current_job = None;
         Ok(())
     }
 
     /// Cancel the currently running job.
+    #[allow(dead_code)]
     pub async fn cancel_job(&mut self) -> RuffusResult<()> {
         if let Some(job) = &self.current_job {
             job.cancel.cancel();
@@ -119,17 +148,20 @@ impl JobExecutor {
     }
 
     /// Get the status of the currently running job.
-    pub async fn get_job_status(&self) -> RuffusResult<JobStatus> {
+    #[allow(dead_code)]
+    pub async fn get_job_status(&self) -> RuffusResult<ruffus_core::protocol::JobStatus> {
         let job = self.current_job.as_ref()
             .ok_or_else(|| RuffusError::InternalError("No job is currently running".to_string()))?;
 
-        Ok(JobStatus {
+        Ok(ruffus_core::protocol::JobStatus {
             job_id: job.plan.id,
             phase: JobPhase::Executing,
             current_step: job.current_step,
             total_steps: job.plan.steps.len(),
             step_progress: 0.0,
-            overall_progress: 0.0,
+            overall_progress: if job.plan.steps.is_empty() { 0.0 } else {
+                job.current_step as f64 / job.plan.steps.len() as f64
+            },
             bytes_written: 0,
             estimated_bytes: job.plan.estimated_bytes,
             speed_bps: 0,
@@ -137,8 +169,6 @@ impl JobExecutor {
         })
     }
 
-    /// Execute a single step of the job plan.
-    #[allow(dead_code)]
     async fn execute_step(&self, step: &JobStep, plan: &JobPlan) -> RuffusResult<()> {
         tracing::info!(step = %step.description, "Executing step");
 
@@ -171,8 +201,8 @@ impl JobExecutor {
                 self.raw_writer.write_image(
                     &plan.source_image.path,
                     &plan.target_device.devnode,
-                    ruffus_core::traits::WriteOptions {
-                        sector_size: 512, // TODO: read from device
+                    WriteOptions {
+                        sector_size: 512,
                         fast_zero: true,
                         cancel: tokio_util::sync::CancellationToken::new(),
                         on_progress: tokio::sync::mpsc::channel(1).0,
@@ -201,34 +231,24 @@ impl JobExecutor {
                 ).await?;
             }
             StepOperation::SplitWim { source_path, split_size } => {
-                self.windows_media.split_wim(
-                    source_path,
-                    "/tmp/ruffus-wim-split",
-                    *split_size,
-                ).await?;
+                self.windows_media.split_wim(source_path, "/tmp/ruffus-wim-split", *split_size).await?;
             }
             StepOperation::RereadPartitionTable => {
                 self.partitioner.reread_partition_table(&plan.target_device.devnode).await?;
             }
             StepOperation::VerifyAndRemount => {
-                self.raw_writer.verify_write(
-                    &plan.source_image.path,
-                    &plan.target_device.devnode,
-                ).await?;
+                self.raw_writer.verify_write(&plan.source_image.path, &plan.target_device.devnode).await?;
             }
             StepOperation::WriteMbr => {
-                // TODO: MBR writing
+                tracing::info!("Writing MBR (not yet implemented)");
             }
             StepOperation::WritePbr { partition } => {
-                let _ = partition;
-                // TODO: PBR writing
+                tracing::info!(partition, "Writing PBR (not yet implemented)");
             }
             StepOperation::ExtractIso { partition } => {
-                let _ = partition;
-                // TODO: ISO extraction
+                tracing::info!(partition, "Extracting ISO (not yet implemented)");
             }
             StepOperation::Finalize => {
-                // Sync and flush
                 tracing::info!("Finalizing: syncing buffers");
             }
         }

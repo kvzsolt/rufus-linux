@@ -12,7 +12,6 @@ members = [
     "crates/ruffus-windows-media",
     "crates/ruffus-safety",
     "bins/ruffus-gui",
-    "bins/ruffus-helper",
 ]
 
 [workspace.package]
@@ -70,6 +69,7 @@ clap = { version = "4", features = ["derive"] }
 gtk4 = "0.8"
 libadwaita = { version = "0.6", features = ["v1_4"] }
 gtk4-layer-shell = "0.3"
+glib = { version = "0.19", features = ["v2_74"] }
 
 # Utilities
 uuid = { version = "1", features = ["v4", "serde"] }

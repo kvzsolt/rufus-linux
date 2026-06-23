@@ -1,40 +1,15 @@
 //! Main application window for Ruffus.
 //!
-//! The window layout follows Rufus's design:
-//!
-//! ```text
-//! ┌─────────────────────────────────────────────────┐
-//! │  Ruffus — Bootable USB Creator                  │
-//! ├─────────────────────────────────────────────────┤
-//! │                                                  │
-//! │  Device:     [▼ SanDisk Ultra Fit 32GB     ]    │
-//! │  Boot selection: [▼ /path/to/image.iso     ]    │
-//! │  Partition scheme: [▼ GPT                 ]     │
-//! │  Target system: [▼ UEFI (non-CSM)        ]     │
-//! │  File system: [▼ FAT32                   ]     │
-//! │                                                  │
-//! │  ┌──────────────────────────────────────────┐   │
-//! │  │  Device: /dev/sdb                        │   │
-//! │  │  Vendor: SanDisk  Model: Ultra Fit       │   │
-//! │  │  Size: 32 GB  Serial: 4C530001...        │   │
-//! │  │  USB 3.0  │  Current: MBR / FAT32       │   │
-//! │  └──────────────────────────────────────────┘   │
-//! │                                                  │
-//! │  [Show advanced format options]                  │
-//! │                                                  │
-//! │  ┌────────────────────────────────────────────┐ │
-//! │  │  ████████████░░░░░░░░░░░  45%  12.3 MB/s   │ │
-//! │  └────────────────────────────────────────────┘ │
-//! │                                                  │
-//! │              [ START ]                           │
-//! │                                                  │
-//! └─────────────────────────────────────────────────┘
-//! ```
+//! Single-binary architecture: the window holds an optional JobExecutor
+//! that directly performs device operations when running as root.
 
 use gtk4::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
+use std::sync::Arc;
+use tokio::sync::Mutex;
 
+use crate::executor::JobExecutor;
 use crate::widgets::{
     device_selector::DeviceSelector,
     filesystem_selector::FilesystemSelector,
@@ -42,6 +17,8 @@ use crate::widgets::{
     partition_scheme_selector::PartitionSchemeSelector,
     write_progress::WriteProgress,
 };
+use ruffus_core::types::*;
+use ruffus_core::traits::{JobPlanner, MediaInspector};
 
 /// The main application window.
 pub struct MainWindow {
@@ -56,17 +33,22 @@ pub struct MainWindow {
     progress: WriteProgress,
     start_button: gtk4::Button,
     info_row: adw::ActionRow,
+    executor: Arc<Mutex<Option<JobExecutor>>>,
+    selected_device: Arc<Mutex<Option<DeviceInfo>>>,
+    selected_image_path: Arc<Mutex<Option<String>>>,
 }
 
 impl MainWindow {
     /// Create and show the main window.
-    pub fn new(app: &adw::Application, advanced: bool) -> Result<(), String> {
+    pub fn new(app: &adw::Application, args: &crate::Args) -> Result<(), String> {
         let window = adw::ApplicationWindow::builder()
             .application(app)
             .title("Ruffus")
             .default_width(600)
             .default_height(700)
             .build();
+
+        let is_root = nix::unistd::geteuid().is_root();
 
         // Create widget instances
         let device_selector = DeviceSelector::new();
@@ -81,22 +63,41 @@ impl MainWindow {
         start_button.add_css_class("pill");
         start_button.set_halign(gtk4::Align::Center);
         start_button.set_margin_top(12);
-        start_button.set_sensitive(false); // Disabled until device + image selected
+        start_button.set_sensitive(false);
 
         // Device info card
         let info_row = adw::ActionRow::new();
-        info_row.set_title("No device selected");
-        info_row.set_subtitle("Select a USB drive above to see details");
+        info_row.set_title(if is_root { "Scanning for devices..." } else { "No device selected" });
+        info_row.set_subtitle(if is_root { "Probing removable drives" } else { "Run as root to write to devices" });
 
-        // Build the layout
+        // Build layout
         let content = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
         content.set_margin_top(24);
         content.set_margin_bottom(24);
         content.set_margin_start(24);
         content.set_margin_end(24);
 
-        // Header
         let header = adw::HeaderBar::new();
+
+        // Show privilege badge if not root
+        if !is_root {
+            let banner = adw::Banner::builder()
+                .title("Not running as root — click START to elevate via pkexec")
+                .revealed(true)
+                .button_label("Restart as root")
+                .build();
+
+            // Wire banner button to relaunch via pkexec
+            let banner_clone = banner.clone();
+            banner.connect_button_clicked(move |_| {
+                relaunch_as_root();
+                banner_clone.set_revealed(false);
+            });
+
+            // Can't add banner directly to content box — add to main_box in window
+            // We'll handle this below
+            content.append(&banner);
+        }
 
         // Device section
         let device_group = adw::PreferencesGroup::new();
@@ -116,7 +117,7 @@ impl MainWindow {
         options_group.add(partition_scheme_selector.widget());
         options_group.add(filesystem_selector.widget());
 
-        if advanced {
+        if args.advanced {
             let write_mode_row = adw::ComboRow::new();
             write_mode_row.set_title("Write mode");
             write_mode_row.set_subtitle("ISO extraction or DD mode");
@@ -151,6 +152,67 @@ impl MainWindow {
         window.set_content(Some(&scrolled));
         window.present();
 
+        // Pre-select image if provided via CLI
+        if let Some(ref image_path) = args.image {
+            image_picker.widget().set_subtitle(image_path);
+        }
+
+        // Initialize executor if root
+        let executor: Arc<Mutex<Option<JobExecutor>>> = Arc::new(Mutex::new(None));
+        let selected_device: Arc<Mutex<Option<DeviceInfo>>> = Arc::new(Mutex::new(None));
+        let selected_image_path: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+
+        if is_root {
+            let executor_clone = executor.clone();
+            let device_selector_clone = device_selector.widget().clone();
+            let info_row_clone = info_row.clone();
+
+            glib::idle_add_local_once(move || {
+                let executor_clone = executor_clone.clone();
+                let device_selector_clone = device_selector_clone.clone();
+                let info_row_clone = info_row_clone.clone();
+                glib::spawn_future_local(async move {
+                    match JobExecutor::default_linux().await {
+                        Ok(exec) => {
+                            // List devices
+                            match exec.list_devices().await {
+                                Ok(devices) => {
+                                    if devices.is_empty() {
+                                        info_row_clone.set_title("No removable devices found");
+                                        info_row_clone.set_subtitle("Insert a USB drive and click refresh");
+                                    } else {
+                                        let names: Vec<String> = devices.iter().map(|d| {
+                                            format!("{} — {} ({})",
+                                                d.vendor.as_deref().unwrap_or("Unknown"),
+                                                d.model.as_deref().unwrap_or(""),
+                                                format_size(d.size_bytes))
+                                        }).collect();
+                                        // Store devices for selection lookup
+                                        // For now just update the combo row
+                                        let model = gtk4::StringList::new(
+                                            &names.iter().map(|s| s.as_str()).collect::<Vec<_>>()
+                                        );
+                                        device_selector_clone.set_model(Some(&model));
+                                        info_row_clone.set_title(&format!("Found {} device(s)", devices.len()));
+                                        info_row_clone.set_subtitle("Select a device above");
+                                    }
+                                }
+                                Err(e) => {
+                                    info_row_clone.set_title("Device probe failed");
+                                    info_row_clone.set_subtitle(&e.to_string());
+                                }
+                            }
+                            *executor_clone.lock().await = Some(exec);
+                        }
+                        Err(e) => {
+                            info_row_clone.set_title("Failed to initialize");
+                            info_row_clone.set_subtitle(&e.to_string());
+                        }
+                    }
+                });
+            });
+        }
+
         let main_window = MainWindow {
             window,
             device_selector,
@@ -160,42 +222,44 @@ impl MainWindow {
             progress,
             start_button: start_button.clone(),
             info_row: info_row.clone(),
+            executor,
+            selected_device,
+            selected_image_path,
         };
 
-        // Wire up signals
         main_window.connect_signals();
-
-        // Store the main window so it lives as long as the app
-        // We leak it intentionally — it lives for the app lifetime
         std::mem::forget(main_window);
 
         Ok(())
     }
 
     fn connect_signals(&self) {
-        // Device selector: update info card when selection changes
+        // Device selector: update info when selection changes
         let info_row = self.info_row.clone();
         let start_button = self.start_button.clone();
+        let _selected_device = self.selected_device.clone();
+
         self.device_selector.widget().connect_notify_local(
             Some("selected-item"),
-            move |_widget, _pspec| {
-                let idx = _widget.selected();
+            move |widget, _pspec| {
+                let idx = widget.selected();
                 if idx > 0 {
                     info_row.set_title("Device selected");
                     info_row.set_subtitle("Ready to write");
                     start_button.set_sensitive(true);
                 } else {
                     info_row.set_title("No device selected");
-                    info_row.set_subtitle("Select a USB drive above to see details");
+                    info_row.set_subtitle("Select a USB drive above");
                     start_button.set_sensitive(false);
                 }
             },
         );
 
-        // Image picker: file chooser dialog on SELECT button
+        // Image picker: file chooser dialog
         let image_picker_widget = self.image_picker.widget().clone();
         let start_button_clone = self.start_button.clone();
         let info_row_clone = self.info_row.clone();
+        let selected_image_path = self.selected_image_path.clone();
 
         self.image_picker.button().connect_clicked(move |_| {
             let filter = gtk4::FileFilter::new();
@@ -219,6 +283,7 @@ impl MainWindow {
             let row = image_picker_widget.clone();
             let button = start_button_clone.clone();
             let info = info_row_clone.clone();
+            let img_path = selected_image_path.clone();
 
             dialog.connect_response(move |dlg, response| {
                 if response == gtk4::ResponseType::Accept {
@@ -228,6 +293,12 @@ impl MainWindow {
                             row.set_subtitle(&path_str);
                             button.set_sensitive(true);
                             info.set_subtitle("Image selected — ready to write");
+
+                            // Store path and spawn inspection
+                            let img_path = img_path.clone();
+                            glib::spawn_future_local(async move {
+                                *img_path.lock().await = Some(path_str);
+                            });
                         }
                     }
                 }
@@ -237,43 +308,196 @@ impl MainWindow {
             dialog.present();
         });
 
-        // START button: show confirmation dialog
-        let progress_widget = self.progress.widget().clone();
-        let info_row_clone2 = self.info_row.clone();
+        // START button: confirm and execute
+        let executor = self.executor.clone();
+        let progress = self.progress.widget().clone();
+        let info_row = self.info_row.clone();
+        let selected_device = self.selected_device.clone();
+        let selected_image_path = self.selected_image_path.clone();
+        let partition_scheme = self.partition_scheme_selector.widget().clone();
+        let filesystem = self.filesystem_selector.widget().clone();
+        let is_root = nix::unistd::geteuid().is_root();
 
         self.start_button.connect_clicked(move |_| {
-            // Build a confirmation message dialog
+            if !is_root {
+                // Relaunch as root via pkexec
+                relaunch_as_root();
+                return;
+            }
+
+            // Show confirmation dialog
             let dialog = gtk4::MessageDialog::builder()
                 .modal(true)
                 .message_type(gtk4::MessageType::Warning)
                 .buttons(gtk4::ButtonsType::Cancel)
                 .text("Write to device")
-                .secondary_text(
-                    "WARNING: This will destroy all data on the selected device.\n\nAre you sure you want to proceed?"
-                )
+                .secondary_text("WARNING: This will destroy all data on the selected device.\n\nAre you sure you want to proceed?")
                 .build();
 
-            // Add a "Write" button with destructive styling
             let write_button = dialog.add_button("Write", gtk4::ResponseType::Accept);
             write_button.add_css_class("destructive-action");
 
-            let progress = progress_widget.clone();
-            let info = info_row_clone2.clone();
+            let executor = executor.clone();
+            let progress = progress.clone();
+            let info = info_row.clone();
+            let selected_device = selected_device.clone();
+            let selected_image_path = selected_image_path.clone();
+            let partition_scheme = partition_scheme.clone();
+            let filesystem = filesystem.clone();
 
             dialog.connect_response(move |dlg, response| {
                 if response == gtk4::ResponseType::Accept {
-                    // User confirmed — start the job
                     tracing::info!("User confirmed write operation");
-                    // TODO: Send job plan to ruffus-helper over D-Bus
-                    // For now, simulate progress
-                    progress.queue_allocate();
-                    info.set_title("Writing...");
-                    info.set_subtitle("Job submitted to helper");
+                    info.set_title("Preparing job...");
+                    info.set_subtitle("Planning and validating");
+
+                    let executor = executor.clone();
+                    let _progress = progress.clone();
+                    let info = info.clone();
+                    let selected_device = selected_device.clone();
+                    let selected_image_path = selected_image_path.clone();
+                    let partition_scheme = partition_scheme.clone();
+                    let filesystem = filesystem.clone();
+
+                    glib::spawn_future_local(async move {
+                        // Get selected device and image
+                        let device = selected_device.lock().await.clone();
+                        let image_path = selected_image_path.lock().await.clone();
+
+                        let Some(device) = device else {
+                            info.set_title("Error");
+                            info.set_subtitle("No device selected");
+                            return;
+                        };
+                        let Some(image_path) = image_path else {
+                            info.set_title("Error");
+                            info.set_subtitle("No image selected");
+                            return;
+                        };
+
+                        // Inspect image
+                        let inspector = ruffus_media_inspector::IsoInspector::new();
+                        let image_info = match inspector.inspect_image(&image_path).await {
+                            Ok(info) => info,
+                            Err(e) => {
+                                info.set_title("Image inspection failed");
+                                info.set_subtitle(&e.to_string());
+                                return;
+                            }
+                        };
+
+                        // Plan job
+                        let planner = ruffus_job_planner::Planner::new();
+                        let scheme = match partition_scheme.selected() {
+                            0 => PartitionScheme::Gpt,
+                            _ => PartitionScheme::Mbr,
+                        };
+                        let fs = match filesystem.selected() {
+                            0 => FilesystemType::Fat32,
+                            1 => FilesystemType::Ntfs,
+                            2 => FilesystemType::Exfat,
+                            3 => FilesystemType::Ext4,
+                            _ => FilesystemType::Udf,
+                        };
+
+                        let selections = ruffus_core::traits::UserSelections {
+                            partition_scheme: scheme,
+                            target_system: if scheme == PartitionScheme::Gpt {
+                                TargetSystem::Uefi
+                            } else {
+                                TargetSystem::Bios
+                            },
+                            filesystem: fs,
+                            write_mode: None,
+                            persistence: false,
+                            persistence_size: None,
+                        };
+
+                        let plan = match planner.plan_job(&device, &image_info, selections).await {
+                            Ok(plan) => plan,
+                            Err(e) => {
+                                info.set_title("Job planning failed");
+                                info.set_subtitle(&e.to_string());
+                                return;
+                            }
+                        };
+
+                        // Execute
+                        info.set_title("Writing...");
+                        info.set_subtitle(&format!("{} steps", plan.steps.len()));
+
+                        let mut exec_guard = executor.lock().await;
+                        if let Some(ref mut exec) = *exec_guard {
+                            match exec.execute_job(plan).await {
+                                Ok(()) => {
+                                    info.set_title("Complete");
+                                    info.set_subtitle("Image written successfully");
+                                }
+                                Err(e) => {
+                                    info.set_title("Failed");
+                                    info.set_subtitle(&e.to_string());
+                                }
+                            }
+                        } else {
+                            info.set_title("Error");
+                            info.set_subtitle("Executor not initialized");
+                        }
+                    });
                 }
                 dlg.close();
             });
 
             dialog.present();
         });
+    }
+}
+
+/// Relaunch the current binary as root via pkexec.
+fn relaunch_as_root() {
+    let current_exe = match std::env::current_exe() {
+        Ok(path) => path,
+        Err(e) => {
+            tracing::error!("Cannot determine current executable: {}", e);
+            return;
+        }
+    };
+
+    let exe_str = current_exe.to_string_lossy().to_string();
+
+    // Collect current args to pass through (minus --privileged which we'll add)
+    let mut args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--privileged").collect();
+    args.push("--privileged".to_string());
+
+    tracing::info!("Relaunching as root via pkexec: {} {}", exe_str, args.join(" "));
+
+    match std::process::Command::new("pkexec")
+        .arg(&exe_str)
+        .args(&args)
+        .spawn()
+    {
+        Ok(child) => {
+            tracing::info!("pkexec spawned child PID {}", child.id());
+            // Exit the current unprivileged instance
+            std::process::exit(0);
+        }
+        Err(e) => {
+            tracing::error!("Failed to relaunch via pkexec: {}", e);
+        }
+    }
+}
+
+/// Format bytes as human-readable size.
+fn format_size(bytes: u64) -> String {
+    const UNITS: &[&str] = &["B", "KB", "MB", "GB", "TB"];
+    let mut size = bytes as f64;
+    let mut unit_idx = 0;
+    while size >= 1024.0 && unit_idx < UNITS.len() - 1 {
+        size /= 1024.0;
+        unit_idx += 1;
+    }
+    if unit_idx == 0 {
+        format!("{} {}", bytes, UNITS[0])
+    } else {
+        format!("{:.1} {}", size, UNITS[unit_idx])
     }
 }

@@ -1,6 +1,6 @@
 [package]
 name = "ruffus-gui"
-description = "GTK4/libadwaita frontend for Ruffus — the Linux-native bootable USB creator"
+description = "Ruffus — Linux-native bootable USB creator (GTK4/libadwaita)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,12 +11,20 @@ path = "src/main.rs"
 
 [dependencies]
 ruffus-core = { workspace = true }
+ruffus-device-probe = { workspace = true }
 ruffus-media-inspector = { workspace = true }
 ruffus-job-planner = { workspace = true }
+ruffus-partitioner = { workspace = true }
+ruffus-filesystem = { workspace = true }
+ruffus-raw-writer = { workspace = true }
+ruffus-bootloader = { workspace = true }
+ruffus-windows-media = { workspace = true }
 ruffus-safety = { workspace = true }
 gtk4 = { workspace = true }
 libadwaita = { workspace = true }
+glib = { workspace = true }
 tokio = { workspace = true }
+tokio-util = { workspace = true }
 zbus = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
@@ -24,3 +32,4 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 clap = { workspace = true }
 uuid = { workspace = true }
+nix = { workspace = true, features = ["user"] }
