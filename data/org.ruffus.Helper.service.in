@@ -1,0 +1,5 @@
+[D-Bus Service]
+Name=org.ruffus.Helper
+Exec=@HELPERDIR@/ruffus-helper
+User=root
+SystemdService=ruffus-helper.service

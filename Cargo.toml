@@ -1,0 +1,94 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ruffus-core",
+    "crates/ruffus-device-probe",
+    "crates/ruffus-media-inspector",
+    "crates/ruffus-job-planner",
+    "crates/ruffus-partitioner",
+    "crates/ruffus-filesystem",
+    "crates/ruffus-raw-writer",
+    "crates/ruffus-bootloader",
+    "crates/ruffus-windows-media",
+    "crates/ruffus-safety",
+    "bins/ruffus-gui",
+    "bins/ruffus-helper",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+repository = "https://github.com/ruffus-linux/ruffus"
+rust-version = "1.75"
+
+[workspace.dependencies]
+# Internal crates
+ruffus-core = { path = "crates/ruffus-core" }
+ruffus-device-probe = { path = "crates/ruffus-device-probe" }
+ruffus-media-inspector = { path = "crates/ruffus-media-inspector" }
+ruffus-job-planner = { path = "crates/ruffus-job-planner" }
+ruffus-partitioner = { path = "crates/ruffus-partitioner" }
+ruffus-filesystem = { path = "crates/ruffus-filesystem" }
+ruffus-raw-writer = { path = "crates/ruffus-raw-writer" }
+ruffus-bootloader = { path = "crates/ruffus-bootloader" }
+ruffus-windows-media = { path = "crates/ruffus-windows-media" }
+ruffus-safety = { path = "crates/ruffus-safety" }
+
+# Async runtime
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+futures = "0.3"
+async-trait = "0.1"
+
+# D-Bus
+zbus = { version = "4", default-features = true, features = ["tokio", "option-as-array", "uuid"] }
+
+# Device/udev
+udev = "0.9"
+
+# ISO/media parsing
+iso9660 = "0.1"
+udf = "0.1"
+
+# Error handling
+thiserror = "1"
+anyhow = "1"
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# CLI argument parsing
+clap = { version = "4", features = ["derive"] }
+
+# GUI
+gtk4 = "0.8"
+libadwaita = { version = "0.6", features = ["v1_4"] }
+gtk4-layer-shell = "0.3"
+
+# Utilities
+uuid = { version = "1", features = ["v4", "serde"] }
+tempfile = "3"
+nix = { version = "0.28", features = ["fs", "ioctl"] }
+bytes = "1"
+crc32fast = "1"
+sha2 = "0.10"
+
+# Testing
+mockall = "0.12"
+proptest = "1"
+
+[workspace.lints.rust]
+unsafe_code = "warn"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
