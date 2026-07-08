@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+
+<policyconfig>
+  <vendor>Rufus</vendor>
+  <vendor_url>https://github.com/rufus-linux/rufus</vendor_url>
+  <icon_name>org.rufus_linux.RufusLinux</icon_name>
+
+  <!--
+    The single polkit action guarding the privileged write. The unprivileged
+    GUI lists devices itself (UDisks2 system bus, readable by any active user
+    — no action needed for listing). Only the write is elevated: on START the
+    GUI re-invokes its own binary as `pkexec rufus-linux --helper`, which reads a
+    serialized JobPlan from stdin, performs the destructive operations
+    (partition / format / raw write / bootloader) as root, and streams step
+    progress back on stdout. There is one binary, not two.
+  -->
+  <action id="org.rufus_linux.helper.write-device">
+    <description>Write bootable image to a USB device</description>
+    <message>Authentication is required to write a bootable image to a USB device. This operation will destroy all data on the selected device.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@HELPERDIR@/rufus-linux</annotate>
+  </action>
+</policyconfig>

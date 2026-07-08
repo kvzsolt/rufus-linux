@@ -14,3 +14,10 @@ Thumbs.db
 
 # Environment
 .env
+
+# Agent and tool artifacts
+.agents/
+.codex/
+.serena/
+logs/
+data/bot_state.db

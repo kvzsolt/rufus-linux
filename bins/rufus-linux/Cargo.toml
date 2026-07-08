@@ -1,0 +1,36 @@
+[package]
+name = "rufus-linux"
+description = "Rufus — Linux-native bootable USB creator (GTK4/libadwaita)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "rufus-linux"
+path = "src/main.rs"
+
+[dependencies]
+rufus-core = { workspace = true }
+rufus-device-probe = { workspace = true }
+rufus-media-inspector = { workspace = true }
+rufus-job-planner = { workspace = true }
+rufus-partitioner = { workspace = true }
+rufus-filesystem = { workspace = true }
+rufus-raw-writer = { workspace = true }
+rufus-bootloader = { workspace = true }
+rufus-windows-media = { workspace = true }
+rufus-safety = { workspace = true }
+gtk4 = { workspace = true }
+libadwaita = { workspace = true }
+glib = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+zbus = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+clap = { workspace = true }
+uuid = { workspace = true }
+nix = { workspace = true, features = ["user"] }
+tempfile = { workspace = true }

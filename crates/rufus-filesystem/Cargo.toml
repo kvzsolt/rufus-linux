@@ -1,0 +1,17 @@
+[package]
+name = "rufus-filesystem"
+description = "Filesystem creation via mkfs.fat, mkntfs, mkfs.exfat, mke2fs, etc."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rufus-core = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+async-trait = { workspace = true }
+
+[dev-dependencies]
+mockall = { workspace = true }

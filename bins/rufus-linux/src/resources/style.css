@@ -1,0 +1,14 @@
+/* Rufus - Custom Styles */
+
+.progress-bar {
+  min-height: 8px;
+}
+
+.start-button {
+  min-width: 200px;
+  font-weight: bold;
+}
+
+.device-info-card {
+  padding: 12px;
+}

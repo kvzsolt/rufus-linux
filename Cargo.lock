@@ -1525,12 +1525,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc897dd8d9e8bd1ed8cdad82b5966c3e0ecae09fb1907d58efaa013543185d0a"
 
 [[package]]
-name = "ruffus-bootloader"
+name = "rufus-bootloader"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "mockall",
- "ruffus-core",
+ "rufus-core",
  "serde",
  "tempfile",
  "thiserror",
@@ -1539,7 +1539,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ruffus-core"
+name = "rufus-core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -1556,14 +1556,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "ruffus-device-probe"
+name = "rufus-device-probe"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures",
  "mockall",
  "nix 0.28.0",
- "ruffus-core",
+ "rufus-core",
  "serde",
  "serde_json",
  "sha2",
@@ -1572,15 +1572,16 @@ dependencies = [
  "tracing",
  "udev",
  "uuid",
+ "zbus",
 ]
 
 [[package]]
-name = "ruffus-filesystem"
+name = "rufus-filesystem"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "mockall",
- "ruffus-core",
+ "rufus-core",
  "serde",
  "thiserror",
  "tokio",
@@ -1588,7 +1589,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "ruffus-gui"
+name = "rufus-job-planner"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "mockall",
+ "rufus-core",
+ "rufus-safety",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "rufus-linux"
 version = "0.1.0"
 dependencies = [
  "clap",
@@ -1596,18 +1611,19 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "nix 0.28.0",
- "ruffus-bootloader",
- "ruffus-core",
- "ruffus-device-probe",
- "ruffus-filesystem",
- "ruffus-job-planner",
- "ruffus-media-inspector",
- "ruffus-partitioner",
- "ruffus-raw-writer",
- "ruffus-safety",
- "ruffus-windows-media",
+ "rufus-bootloader",
+ "rufus-core",
+ "rufus-device-probe",
+ "rufus-filesystem",
+ "rufus-job-planner",
+ "rufus-media-inspector",
+ "rufus-partitioner",
+ "rufus-raw-writer",
+ "rufus-safety",
+ "rufus-windows-media",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "tokio-util",
  "tracing",
@@ -1617,28 +1633,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "ruffus-job-planner"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "mockall",
- "ruffus-core",
- "ruffus-safety",
- "thiserror",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "ruffus-media-inspector"
+name = "rufus-media-inspector"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "bytes",
  "crc32fast",
  "mockall",
- "ruffus-core",
+ "rufus-core",
  "serde",
  "sha2",
  "tempfile",
@@ -1648,13 +1650,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "ruffus-partitioner"
+name = "rufus-partitioner"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "mockall",
  "nix 0.28.0",
- "ruffus-core",
+ "rufus-core",
  "serde",
  "tempfile",
  "thiserror",
@@ -1663,14 +1665,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "ruffus-raw-writer"
+name = "rufus-raw-writer"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "bytes",
  "mockall",
  "nix 0.28.0",
- "ruffus-core",
+ "rufus-core",
  "sha2",
  "tempfile",
  "thiserror",
@@ -1680,12 +1682,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "ruffus-safety"
+name = "rufus-safety"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "mockall",
- "ruffus-core",
+ "rufus-core",
  "thiserror",
  "tokio",
  "tracing",
@@ -1693,12 +1695,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "ruffus-windows-media"
+name = "rufus-windows-media"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "mockall",
- "ruffus-core",
+ "rufus-core",
  "serde",
  "tempfile",
  "thiserror",

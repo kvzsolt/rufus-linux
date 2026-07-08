@@ -1,0 +1,18 @@
+[package]
+name = "rufus-job-planner"
+description = "Policy decisions, workflow planning, and boot-policy logic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rufus-core = { workspace = true }
+rufus-safety = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+async-trait = { workspace = true }
+
+[dev-dependencies]
+mockall = { workspace = true }

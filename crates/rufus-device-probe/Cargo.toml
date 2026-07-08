@@ -1,0 +1,32 @@
+[package]
+name = "rufus-device-probe"
+description = "Device discovery via libudev, UDisks2, and sysfs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rufus-core = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+nix = { workspace = true }
+async-trait = { workspace = true }
+sha2 = { workspace = true }
+uuid = { workspace = true }
+zbus = { workspace = true }
+
+[features]
+default = []
+udev = ["dep:udev"]
+
+[dependencies.udev]
+version = "0.9"
+optional = true
+
+[dev-dependencies]
+mockall = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }

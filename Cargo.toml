@@ -1,38 +1,38 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/ruffus-core",
-    "crates/ruffus-device-probe",
-    "crates/ruffus-media-inspector",
-    "crates/ruffus-job-planner",
-    "crates/ruffus-partitioner",
-    "crates/ruffus-filesystem",
-    "crates/ruffus-raw-writer",
-    "crates/ruffus-bootloader",
-    "crates/ruffus-windows-media",
-    "crates/ruffus-safety",
-    "bins/ruffus-gui",
+    "crates/rufus-core",
+    "crates/rufus-device-probe",
+    "crates/rufus-media-inspector",
+    "crates/rufus-job-planner",
+    "crates/rufus-partitioner",
+    "crates/rufus-filesystem",
+    "crates/rufus-raw-writer",
+    "crates/rufus-bootloader",
+    "crates/rufus-windows-media",
+    "crates/rufus-safety",
+    "bins/rufus-linux",
 ]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
 license = "GPL-2.0-or-later"
-repository = "https://github.com/ruffus-linux/ruffus"
+repository = "https://github.com/rufus-linux/rufus"
 rust-version = "1.75"
 
 [workspace.dependencies]
 # Internal crates
-ruffus-core = { path = "crates/ruffus-core" }
-ruffus-device-probe = { path = "crates/ruffus-device-probe" }
-ruffus-media-inspector = { path = "crates/ruffus-media-inspector" }
-ruffus-job-planner = { path = "crates/ruffus-job-planner" }
-ruffus-partitioner = { path = "crates/ruffus-partitioner" }
-ruffus-filesystem = { path = "crates/ruffus-filesystem" }
-ruffus-raw-writer = { path = "crates/ruffus-raw-writer" }
-ruffus-bootloader = { path = "crates/ruffus-bootloader" }
-ruffus-windows-media = { path = "crates/ruffus-windows-media" }
-ruffus-safety = { path = "crates/ruffus-safety" }
+rufus-core = { path = "crates/rufus-core" }
+rufus-device-probe = { path = "crates/rufus-device-probe" }
+rufus-media-inspector = { path = "crates/rufus-media-inspector" }
+rufus-job-planner = { path = "crates/rufus-job-planner" }
+rufus-partitioner = { path = "crates/rufus-partitioner" }
+rufus-filesystem = { path = "crates/rufus-filesystem" }
+rufus-raw-writer = { path = "crates/rufus-raw-writer" }
+rufus-bootloader = { path = "crates/rufus-bootloader" }
+rufus-windows-media = { path = "crates/rufus-windows-media" }
+rufus-safety = { path = "crates/rufus-safety" }
 
 # Async runtime
 tokio = { version = "1", features = ["full"] }

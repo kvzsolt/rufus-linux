@@ -1,42 +1,47 @@
-# Ruffus - Linux-Native Bootable USB Creator
+# Rufus - Linux-Native Bootable USB Creator
 
-A Rust/GTK4 clone of Rufus for Linux, designed from the ground up around
-Linux-native storage primitives and desktop privilege models.
+A Rust/GTK4 clone of Rufus for Linux, designed from the ground up around Linux-native storage primitives and desktop privilege models.
 
-## Architecture
+## Workflow Architecture
 
-Ruffus is split into two processes communicating over D-Bus:
+Rufus for Linux uses a dual-mode single binary approach to adhere to strict Linux desktop security standards:
 
-- **ruffus-gui** — Unprivileged GTK4/libadwaita frontend
-- **ruffus-helper** — Privileged D-Bus backend (activated by polkit)
+1. **Unprivileged GUI (`rufus`)**: The main interface runs as your normal user. It uses `UDisks2` via D-Bus to safely discover drives and inspect ISO images without requiring root permissions. When you are ready to create the bootable USB, it plans the operations and serializes them into a `JobPlan` JSON.
+2. **Privileged Helper (`rufus --helper`)**: To perform the destructive write operations, the GUI prompts for your password using `pkexec` to re-launch the exact same binary in helper mode. This root process reads the `JobPlan` from standard input, executes the partition/format/write steps securely, and streams real-time progress back to the GUI over standard output.
 
-This matches Linux desktop norms: UDisks2 already exposes a D-Bus model for
-drives and block devices, while raw destructive operations require elevated
-rights through a privileged helper.
+## Project Structure
 
-## Core Modules
+The repository is structured around a main executable and a series of specialized core crates:
 
-| Module | Responsibility |
-|--------|---------------|
-| `ruffus-core` | Shared types, traits, error hierarchy, D-Bus protocol |
-| `ruffus-device-probe` | Device discovery via libudev/UDisks2 |
-| `ruffus-media-inspector` | ISO scan, bootability detection, image classification |
-| `ruffus-job-planner` | Policy decisions and workflow planning |
-| `ruffus-partitioner` | GPT/MBR partition table operations |
-| `ruffus-filesystem` | Filesystem creation via mkfs tools |
-| `ruffus-raw-writer` | Raw image/DD write engine |
-| `ruffus-bootloader` | GRUB installation, UEFI:NTFS integration |
-| `ruffus-windows-media` | Windows ISO handling, WIM splitting |
-| `ruffus-safety` | Safety guardrails and data-loss prevention |
+### `bins/`
+* **`rufus-linux`**: The single binary containing both the GTK4 GUI and the privileged CLI write helper.
 
-## Building
+### `crates/`
+* **`rufus-core`**: Shared types, traits, error hierarchy.
+* **`rufus-device-probe`**: Device discovery via UDisks2 (and libudev fallback).
+* **`rufus-media-inspector`**: ISO scan, bootability detection, image classification.
+* **`rufus-job-planner`**: Policy decisions and workflow planning.
+* **`rufus-partitioner`**: GPT/MBR partition table operations.
+* **`rufus-filesystem`**: Filesystem creation via mkfs tools.
+* **`rufus-raw-writer`**: Raw image/DD write engine.
+* **`rufus-bootloader`**: GRUB installation, UEFI:NTFS integration.
+* **`rufus-windows-media`**: Windows ISO handling, WIM splitting.
+* **`rufus-safety`**: Safety guardrails and data-loss prevention.
+
+## Current Status
+
+The project successfully compiles and the core workflow architecture is functional. The GTK4 application launches unprivileged, and the `pkexec` privilege escalation boundary (the helper protocol) is established and communicating successfully. The project is currently completing the MVP phase.
+
+## Usage
 
 ### Prerequisites
+
+You will need the required development dependencies to build and run the application:
 
 ```bash
 # Ubuntu/Debian
 sudo apt install libgtk-4-dev libadwaita-1-dev libudev-dev \
-  libparted-dev libdbus-1-dev
+  libparted-dev libdbus-1-dev pkexec
 
 # Optional runtime dependencies
 sudo apt install dosfstools ntfs-3g exfatprogs wimtools \
@@ -45,58 +50,53 @@ sudo apt install dosfstools ntfs-3g exfatprogs wimtools \
 
 ### Build
 
+To compile the entire workspace including the main binary and all crates:
+
 ```bash
 cargo build --workspace
 ```
 
 ### Run
 
-```bash
-# GUI (user session)
-./target/debug/ruffus
+To launch the Rufus GUI (unprivileged):
 
-# Helper (requires root, auto-activated by polkit)
-sudo ./target/debug/ruffus-helper --foreground
+```bash
+cargo run --release
+```
+*(Note: Listing devices is unprivileged; clicking START elevates the write via pkexec by re-invoking the same binary as `rufus-linux --helper`.)*
+
+For manual helper round-trip testing (bypassing the GUI):
+
+```bash
+./run-helper.sh plan.json
+# equivalent to: pkexec ./target/debug/rufus-linux --helper < plan.json
 ```
 
-## Design Principles
-
-1. **Identity over name**: Never identify devices by `/dev/sdX` alone.
-   Always verify by serial/WWN/model/capacity.
-2. **Confirm before destroy**: Every destructive operation requires explicit
-   user acknowledgment with a typed confirmation string.
-3. **Re-verify at each step**: Before each write, re-check device identity.
-4. **Keep planning portable**: Job planning logic is pure computation,
-   testable without real devices.
-5. **Keep destructive work isolated**: All block I/O happens in the
-   privileged helper behind the D-Bus boundary.
+> A polkit **authentication agent** must be running in your session for the pkexec prompt to appear (default on GNOME/KDE; on minimal window managers start `polkit-gnome-authentication-agent-1` or `lxpolkit`).
 
 ## Implementation Roadmap
 
-### Phase 1: MVP (4-6 weeks)
-- Device discovery and selection
-- Raw image writing (DD mode)
-- Progress reporting and cancellation
-- Safe automounter interaction
+### Phase 1: MVP (Almost Complete)
+- [x] Unprivileged GUI and `pkexec` IPC architecture
+- [x] Device discovery and selection (`UDisks2` integration)
+- [x] Raw image writing (DD mode)
+- [x] Progress reporting and cancellation
+- [ ] Safe automounter interaction (Identity verification before write)
 
-### Phase 2: Intermediate (8-12 weeks)
-- Partition table creation (GPT/MBR)
-- Filesystem formatting (FAT32, NTFS)
-- ISO inspection and extraction
-- GRUB installation for BIOS/UEFI
+### Phase 2: Intermediate (In Progress)
+- [x] Partition table creation (GPT/MBR generation logic)
+- [x] Filesystem formatting tools execution (mkfs)
+- [ ] ISO inspection and extraction (Magic byte detection parsing)
+- [ ] GRUB installation for BIOS/UEFI
 
-### Phase 3: Advanced (10-14 weeks)
-- Windows ISO detection and handling
-- WIM splitting via wimlib
-- UEFI:NTFS integration
-- Secure Boot support via shim
+### Phase 3: Advanced (Planned)
+- [ ] Windows ISO detection and handling
+- [ ] WIM splitting via wimlib
+- [ ] UEFI:NTFS integration
+- [ ] Secure Boot support via shim
 
-### Phase 4: Expert (12-20 weeks)
-- Windows To Go
-- Persistence partition support
-- Hybrid image handling
-- Distribution-specific integrations
-
-## License
-
-GPL-2.0-or-later
+### Phase 4: Expert (Planned)
+- [ ] Windows To Go
+- [ ] Persistence partition support
+- [ ] Hybrid image handling
+- [ ] Distribution-specific integrations
